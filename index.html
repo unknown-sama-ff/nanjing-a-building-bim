@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>南京市中学科创中心（A栋）BIM主体模型三维云端预览</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: rgba(15, 23, 42, 0.86);
+      --border: rgba(148, 163, 184, 0.25);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+    #canvas-wrap { position: fixed; inset: 0; touch-action: none; }
+    .topbar {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      pointer-events: none; z-index: 20;
+    }
+    .brand {
+      pointer-events: auto;
+      background: var(--panel); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 9px 14px; max-width: 72vw;
+    }
+    .brand h1 { font-size: 14px; font-weight: 700; letter-spacing: 0.2px; color: #fff; }
+    .brand p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .toggle-btn {
+      pointer-events: auto;
+      background: var(--panel); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 10px;
+      color: #fff; padding: 9px 13px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .drawer {
+      position: fixed; top: 68px; right: 12px; bottom: 72px; width: 290px; max-width: calc(100vw - 24px);
+      background: var(--panel); backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; overflow-y: auto; z-index: 25;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+    .drawer.hidden { transform: translateX(320px); opacity: 0; pointer-events: none; }
+    .sec { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .sec:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+    .sec-title { font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .stat { background: rgba(30, 41, 59, 0.75); border-radius: 8px; padding: 7px 9px; }
+    .stat .k { font-size: 10px; color: var(--muted); }
+    .stat .v { font-size: 13px; font-weight: 700; margin-top: 2px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      background: rgba(30, 41, 59, 0.85); color: #e2e8f0;
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 5px 9px; font-size: 11px; cursor: pointer;
+    }
+    .chip.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .slider-row { margin-top: 6px; }
+    .slider-row label { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .storey-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    .chk {
+      display: flex; align-items: center; gap: 5px; font-size: 11px; color: #e2e8f0;
+      background: rgba(30, 41, 59, 0.55); border-radius: 6px; padding: 4px 6px; cursor: pointer;
+    }
+    .chk input { accent-color: var(--accent); }
+    .bottom-bar {
+      position: fixed; left: 12px; right: 12px; bottom: 12px;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+      z-index: 20; pointer-events: none;
+    }
+    .bottom-inner {
+      pointer-events: auto;
+      display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+      background: var(--panel); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 12px; padding: 6px 8px;
+    }
+    .loading {
+      position: fixed; inset: 0; background: radial-gradient(circle at center, #1e293b 0%, #0f172a 75%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      z-index: 50; transition: opacity 0.35s ease;
+    }
+    .loading.done { opacity: 0; pointer-events: none; }
+    .spinner {
+      width: 44px; height: 44px; border: 3px solid rgba(56, 189, 248, 0.25);
+      border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .prog-wrap { width: 240px; height: 6px; background: rgba(148,163,184,0.2); border-radius: 99px; overflow: hidden; }
+    .prog-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); transition: width 0.15s; }
+    .loading p { font-size: 13px; color: #e2e8f0; }
+    .loading small { font-size: 11px; color: var(--muted); }
+    .hint {
+      position: fixed; left: 12px; bottom: 68px; font-size: 10px; color: rgba(226,232,240,0.68);
+      background: rgba(15,23,42,0.55); border-radius: 6px; padding: 4px 8px; pointer-events: none; z-index: 10;
+    }
+    @media (max-width: 640px) {
+      .brand h1 { font-size: 12.5px; }
+      .brand p { font-size: 10px; }
+      .drawer { top: 64px; bottom: 78px; width: calc(100vw - 24px); }
+      .hint { display: none; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js",
+        "three/addons/loaders/GLTFLoader.js": "./vendor/GLTFLoader.js",
+        "three/addons/utils/BufferGeometryUtils.js": "./vendor/BufferGeometryUtils.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <p id="load-title">正在加载 A栋科创中心 BIM 主体模型...</p>
+    <div class="prog-wrap"><div class="prog-bar" id="prog-bar"></div></div>
+    <small id="load-sub">Revit 2027 → IFC2X3 → 轻量化 GLB（约 7.1 MB）</small>
+  </div>
+
+  <div class="topbar">
+    <div class="brand">
+      <h1>南京市中学科创中心（A栋）BIM 主体模型</h1>
+      <p>生态科技岛高级中学 · 方昱（工管232）</p>
+    </div>
+    <button class="toggle-btn" id="btn-panel">控制面板</button>
+  </div>
+
+  <div class="drawer hidden" id="drawer">
+    <div class="sec">
+      <div class="sec-title">工程与模型参数</div>
+      <div class="stats-grid">
+        <div class="stat"><div class="k">总建筑面积</div><div class="v">18,960.6 m²</div></div>
+        <div class="stat"><div class="k">层数 / 高度</div><div class="v">地上8层 / 地下1层</div></div>
+        <div class="stat"><div class="k">IFC 构件数</div><div class="v">5,261 项</div></div>
+        <div class="stat"><div class="k">桩基 / 承台</div><div class="v">172 桩 / 86 承台</div></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">
+        <span>分层建造进度预览</span>
+        <span id="stage-label" style="color:#fff">全部楼层</span>
+      </div>
+      <div class="slider-row">
+        <label><span>桩基 (-58m)</span><span>机房顶 (+39.05m)</span></label>
+        <input type="range" id="storey-slider" min="0" max="14" value="14" step="1" />
+      </div>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="chip active" id="btn-mode-solid">着色模式</button>
+        <button class="chip" id="btn-mode-xray">半透明透视</button>
+        <button class="chip" id="btn-mode-hide-piles">隐藏深桩基</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">水平剖切（标高）<span id="clip-label" style="color:#fff">关闭</span></div>
+      <div class="slider-row">
+        <input type="range" id="clip-slider" min="-8" max="42" value="42" step="0.5" />
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">
+        <span>楼层显隐</span>
+        <span>
+          <a href="#" id="chk-all" style="color:#38bdf8;text-decoration:none;margin-right:6px">全选</a>
+          <a href="#" id="chk-above" style="color:#94a3b8;text-decoration:none">仅地上</a>
+        </span>
+      </div>
+      <div class="storey-list" id="storey-list"></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">构件类别</div>
+      <div class="storey-list" id="cat-list"></div>
+    </div>
+  </div>
+
+  <div class="hint">左键旋转 · 滚轮缩放 · 右键平移 · 手机单指旋转 / 双指缩放</div>
+
+  <div class="bottom-bar">
+    <div class="bottom-inner">
+      <button class="chip active" data-view="iso">全景鸟瞰</button>
+      <button class="chip" data-view="south">南立面</button>
+      <button class="chip" data-view="east">东退台立面</button>
+      <button class="chip" data-view="north">北立面</button>
+      <button class="chip" data-view="foundation">地下基础与桩基</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const wrap = document.getElementById('canvas-wrap');
+    const loading = document.getElementById('loading');
+    const progBar = document.getElementById('prog-bar');
+    const loadTitle = document.getElementById('load-title');
+    const loadSub = document.getElementById('load-sub');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xdbeafe);
+    scene.fog = new THREE.FogExp2(0xdbeafe, 0.0018);
+
+    const camera = new THREE.PerspectiveCamera(44, innerWidth / innerHeight, 0.2, 800);
+    camera.position.set(112, 62, 62);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.localClippingEnabled = true;
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxDistance = 360;
+    controls.minDistance = 8;
+    controls.target.set(34, 14, -36);
+    controls.update();
+
+    // Lighting
+    const hemi = new THREE.HemisphereLight(0xf0f9ff, 0x64748b, 0.95);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xfff7ed, 2.0);
+    sun.position.set(95, 130, 80);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -95;
+    sun.shadow.camera.right = 95;
+    sun.shadow.camera.top = 95;
+    sun.shadow.camera.bottom = -95;
+    sun.shadow.camera.near = 20;
+    sun.shadow.camera.far = 360;
+    sun.shadow.bias = -0.0005;
+    scene.add(sun);
+
+    const fill = new THREE.DirectionalLight(0xbae6fd, 0.55);
+    fill.position.set(-80, 50, -90);
+    scene.add(fill);
+
+    // Reference ground grid at -0.60m (glTF Y = -0.60)
+    const grid = new THREE.GridHelper(220, 44, 0x64748b, 0x94a3b8);
+    grid.position.set(34, -0.82, -36);
+    grid.material.opacity = 0.3;
+    grid.material.transparent = true;
+    scene.add(grid);
+
+    const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 42);
+
+    const CAT_LABELS = {
+      wall: '建筑墙体', column: '结构柱', beam: '结构梁', slab: '楼板',
+      roof: '屋面', glass: '幕墙玻璃', mullion: '幕墙龙骨', window: '外窗',
+      door: '门', stair: '楼梯', railing: '栏杆扶手',
+      pile: '灌注桩(51m)', cap: '基础承台', site_paving: '室外铺装'
+    };
+
+    const allMeshes = [];
+    const storeyMap = new Map();
+    const catMap = new Map();
+    const origMatState = new Map();
+    let hidePiles = false;
+    let xrayMode = false;
+    let maxStoreySlider = 14;
+    let clipY = 42;
+
+    function updateVisibility() {
+      const enabledStoreys = new Set();
+      document.querySelectorAll('.st-chk').forEach(cb => { if (cb.checked) enabledStoreys.add(cb.dataset.storey); });
+      const enabledCats = new Set();
+      document.querySelectorAll('.ct-chk').forEach(cb => { if (cb.checked) enabledCats.add(cb.dataset.cat); });
+
+      const sliderLimit = Number(document.getElementById('storey-slider').value);
+
+      for (const m of allMeshes) {
+        const meta = m.userData;
+        let vis = enabledStoreys.has(meta.storey) && enabledCats.has(meta.category);
+        if (meta.storeyIndex > sliderLimit) vis = false;
+        if (hidePiles && meta.category === 'pile') vis = false;
+        m.visible = vis;
+      }
+    }
+
+    function applyMaterialMode() {
+      for (const m of allMeshes) {
+        const base = origMatState.get(m.uuid);
+        if (!base) continue;
+        const mat = m.material;
+        mat.clippingPlanes = clipY < 41.9 ? [clipPlane] : [];
+        if (xrayMode) {
+          mat.transparent = true;
+          mat.opacity = m.userData.category === 'glass' || m.userData.category === 'window' ? 0.16 : 0.34;
+          mat.depthWrite = false;
+        } else {
+          mat.transparent = base.transparent;
+          mat.opacity = base.opacity;
+          mat.depthWrite = base.depthWrite;
+        }
+        mat.needsUpdate = true;
+      }
+    }
+
+    const loader = new GLTFLoader();
+    loader.load(
+      './model.glb',
+      (gltf) => {
+        const root = gltf.scene;
+        root.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            // Clone material per mesh? No, clone per category name so filter/xray works smoothly without bloat
+            const mat = obj.material.clone();
+            obj.material = mat;
+            origMatState.set(obj.uuid, {
+              transparent: mat.transparent,
+              opacity: mat.opacity,
+              depthWrite: mat.depthWrite !== false,
+            });
+            const parts = obj.name.split('__');
+            const sIdx = parts[0]?.startsWith('S') ? parseInt(parts[0].slice(1), 10) : 0;
+            const sName = parts[1] || '其他';
+            const cat = parts[2] || 'wall';
+            obj.userData = { storeyIndex: sIdx, storey: sName, category: cat };
+            allMeshes.push(obj);
+            if (!storeyMap.has(sName)) storeyMap.set(sName, sIdx);
+            catMap.set(cat, (catMap.get(cat) || 0) + 1);
+          }
+        });
+        scene.add(root);
+
+        // Build storey checkboxes ordered bottom -> top
+        const storeysSorted = [...storeyMap.entries()].sort((a, b) => a[1] - b[1]);
+        maxStoreySlider = storeysSorted.length ? storeysSorted[storeysSorted.length - 1][1] : 14;
+        const sSlider = document.getElementById('storey-slider');
+        sSlider.max = String(maxStoreySlider);
+        sSlider.value = String(maxStoreySlider);
+
+        const sList = document.getElementById('storey-list');
+        for (const [sn, idx] of storeysSorted) {
+          const lb = document.createElement('label');
+          lb.className = 'chk';
+          lb.innerHTML = `<input type="checkbox" class="st-chk" data-storey="${sn}" data-idx="${idx}" checked /><span>${sn}</span>`;
+          sList.appendChild(lb);
+        }
+        const cList = document.getElementById('cat-list');
+        for (const [ct] of catMap.entries()) {
+          const lb = document.createElement('label');
+          lb.className = 'chk';
+          lb.innerHTML = `<input type="checkbox" class="ct-chk" data-cat="${ct}" checked /><span>${CAT_LABELS[ct] || ct}</span>`;
+          cList.appendChild(lb);
+        }
+        document.querySelectorAll('.st-chk, .ct-chk').forEach(el => el.addEventListener('change', updateVisibility));
+
+        // Hide deep 51m piles by default so hero shot focuses on building, toggleable with 1 click!
+        hidePiles = true;
+        document.getElementById('btn-mode-hide-piles').classList.add('active');
+        updateVisibility();
+        applyMaterialMode();
+
+        loading.classList.add('done');
+        setTimeout(() => loading.remove(), 400);
+      },
+      (evt) => {
+        if (evt.lengthComputable) {
+          const pct = Math.min(100, Math.round((evt.loaded / evt.total) * 100));
+          progBar.style.width = pct + '%';
+          loadSub.textContent = `已下载 ${(evt.loaded / 1048576).toFixed(1)} / ${(evt.total / 1048576).toFixed(1)} MB (${pct}%)`;
+        }
+      },
+      (err) => {
+        console.error(err);
+        loadTitle.textContent = '模型加载失败，请刷新重试';
+        loadSub.textContent = String(err.message || err);
+      }
+    );
+
+    // UI Controls
+    const drawer = document.getElementById('drawer');
+    document.getElementById('btn-panel').addEventListener('click', () => drawer.classList.toggle('hidden'));
+
+    document.getElementById('storey-slider').addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      const hit = [...storeyMap.entries()].find(([, idx]) => idx === v);
+      document.getElementById('stage-label').textContent = v >= maxStoreySlider ? '全部楼层' : (hit ? hit[0] : `层 ${v}`);
+      updateVisibility();
+    });
+
+    document.getElementById('clip-slider').addEventListener('input', (e) => {
+      clipY = Number(e.target.value);
+      clipPlane.constant = clipY;
+      document.getElementById('clip-label').textContent = clipY >= 41.9 ? '关闭' : `${clipY.toFixed(1)} m`;
+      applyMaterialMode();
+    });
+
+    document.getElementById('btn-mode-solid').addEventListener('click', (e) => {
+      xrayMode = false;
+      e.currentTarget.classList.add('active');
+      document.getElementById('btn-mode-xray').classList.remove('active');
+      applyMaterialMode();
+    });
+    document.getElementById('btn-mode-xray').addEventListener('click', (e) => {
+      xrayMode = true;
+      e.currentTarget.classList.add('active');
+      document.getElementById('btn-mode-solid').classList.remove('active');
+      applyMaterialMode();
+    });
+    document.getElementById('btn-mode-hide-piles').addEventListener('click', (e) => {
+      hidePiles = !hidePiles;
+      e.currentTarget.classList.toggle('active', hidePiles);
+      updateVisibility();
+    });
+
+    document.getElementById('chk-all').addEventListener('click', (e) => {
+      e.preventDefault();
+      document.querySelectorAll('.st-chk').forEach(cb => cb.checked = true);
+      document.getElementById('storey-slider').value = String(maxStoreySlider);
+      document.getElementById('stage-label').textContent = '全部楼层';
+      updateVisibility();
+    });
+    document.getElementById('chk-above').addEventListener('click', (e) => {
+      e.preventDefault();
+      document.querySelectorAll('.st-chk').forEach(cb => {
+        cb.checked = Number(cb.dataset.idx) >= 4;
+      });
+      updateVisibility();
+    });
+
+    // Camera presets (glTF Y-up: X=ifcX, Y=ifcZ, Z=-ifcY)
+    const VIEWS = {
+      iso:        { pos: [118, 56, 48],  target: [34, 14, -36], piles: false },
+      south:      { pos: [34, 19, 68],   target: [34, 16, -25], piles: false },
+      east:       { pos: [128, 28, -32], target: [34, 16, -34], piles: false },
+      north:      { pos: [32, 26, -138], target: [34, 14, -34], piles: false },
+      foundation: { pos: [112, -16, 42], target: [34, -22, -36], piles: true  },
+    };
+    let camAnim = null;
+    document.querySelectorAll('[data-view]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const v = VIEWS[btn.dataset.view];
+        if (!v) return;
+        hidePiles = !v.piles;
+        document.getElementById('btn-mode-hide-piles').classList.toggle('active', hidePiles);
+        updateVisibility();
+        camAnim = {
+          startPos: camera.position.clone(),
+          endPos: new THREE.Vector3(...v.pos),
+          startTgt: controls.target.clone(),
+          endTgt: new THREE.Vector3(...v.target),
+          t: 0,
+        };
+      });
+    });
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (camAnim) {
+        camAnim.t = Math.min(1, camAnim.t + 0.04);
+        const e = 1 - Math.pow(1 - camAnim.t, 3);
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, e);
+        controls.target.lerpVectors(camAnim.startTgt, camAnim.endTgt, e);
+        if (camAnim.t >= 1) camAnim = null;
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
